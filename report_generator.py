@@ -1,53 +1,33 @@
-import argparse
 import pandas as pd
-from pathlib import Path
 
-def load_csv(path):
-    df = pd.read_csv(path)
-    return df
+def main(jira_file, dpdm_file):
+    # Read CSVs
+    jira = pd.read_csv(jira_file)
+    dpdm = pd.read_csv(dpdm_file)
 
-def validate(df):
-    issues = []
-    # Example required columns
-    required = ['ticket_id','status']
-    for col in required:
-        if col not in df.columns:
-            issues.append(f'Missing required column: {col}')
-    if 'ticket_id' in df.columns and df['ticket_id'].isnull().any():
-        issues.append('Null ticket_id values found')
-    return issues
+    # ✅ Column validation
+    required_columns = {
+        "jira": ["ticket_id", "summary", "status"],
+        "dpdm": ["ticket_id", "owner", "priority"]
+    }
 
-def main(jira_path, dpdm_path, out_path):
-    jira = load_csv(jira_path)
-    dpdm = load_csv(dpdm_path)
+    for name, cols in required_columns.items():
+        df = jira if name == "jira" else dpdm
+        missing = [c for c in cols if c not in df.columns]
+        if missing:
+            raise ValueError(f"{name.upper()} file is missing required columns: {missing}")
 
-    val_issues = validate(jira) + validate(dpdm)
-    if val_issues:
-        print('Validation issues:')
-        for i in val_issues:
-            print(' -', i)
+    # ✅ Merge data
+    merged = pd.merge(jira, dpdm, on="ticket_id")
 
-    merged = pd.merge(jira, dpdm, on='ticket_id', how='outer', suffixes=('_jira','_dpdm'))
+    # ✅ Print merged table
+    print("\n📊 Final Merged Report:")
+    print(merged.to_string(index=False))
 
-    # Simple summaries
-    status_counts = merged['status_jira'].fillna('UNKNOWN').value_counts().rename_axis('status').reset_index(name='count')
-    severity_counts = merged['severity'].fillna('UNKNOWN').value_counts().rename_axis('severity').reset_index(name='count')
+    # ✅ Save to Excel
+    merged.to_excel("final_report.xlsx", index=False)
+    print("\n✅ Report saved as final_report.xlsx")
 
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-
-    with pd.ExcelWriter(out) as writer:
-        merged.to_excel(writer, index=False, sheet_name='merged')
-        status_counts.to_excel(writer, index=False, sheet_name='status_counts')
-        severity_counts.to_excel(writer, index=False, sheet_name='severity_counts')
-
-    print(f'Wrote report to {out}')
-    print('Rows merged:', len(merged))
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--jira', required=True)
-    parser.add_argument('--dpdm', required=True)
-    parser.add_argument('--out', default='output/report.xlsx')
-    args = parser.parse_args()
-    main(args.jira, args.dpdm, args.out)
+if __name__ == "__main__":
+    # Run with sample input
+    main("sample_input/jira_sample.csv", "sample_input/dpdm_sample.csv")
